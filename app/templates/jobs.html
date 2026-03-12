@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block scripts %}
+<script>
+const selectAll = document.getElementById("selectAll");
+const checks    = document.querySelectorAll(".job-check");
+const bulkBtn   = document.getElementById("bulkRunBtn");
+
+function updateBulkBtn() {
+  const any = [...checks].some(c => c.checked);
+  bulkBtn.disabled = !any;
+}
+
+selectAll?.addEventListener("change", () => {
+  checks.forEach(c => c.checked = selectAll.checked);
+  updateBulkBtn();
+});
+
+checks.forEach(c => c.addEventListener("change", updateBulkBtn));
+
+// Auto-refresh se rodando
+const hasRunning = {{ 'true' if statuses.values()|selectattr('status','eq','running')|list else 'false' }};
+if (hasRunning) setTimeout(() => location.reload(), 5000);
+
+(function () {
+  // Coleta todos os job names cujo status é "running" ao carregar a página
+  const runningRows = document.querySelectorAll('[data-job][data-status="running"]');
+  if (!runningRows.length) return;
+
+  const jobNames = Array.from(runningRows).map(el => el.dataset.job);
+
+  async function pollStatuses() {
+    let anyRunning = false;
+    for (const name of jobNames) {
+      try {
+        const res  = await fetch(`/jobs/${encodeURIComponent(name)}/status`);
+        const data = await res.json();
+
+        // Atualiza apenas o badge de status na linha do job
+        const row   = document.querySelector(`[data-job="${name}"]`);
+        const badge = row?.querySelector('.status-badge');
+        if (badge) {
+          badge.textContent = data.status;
+          badge.className   = `status-badge badge bg-${data.status === 'ok' ? 'success' : data.status === 'error' ? 'danger' : 'warning'}`;
+        }
+        if (data.status === 'running') anyRunning = true;
+      } catch (_) { /* ignora erros transitórios */ }
+    }
+    if (anyRunning) setTimeout(pollStatuses, 4000);
+  }
+
+  setTimeout(pollStatuses, 4000);
+})();
+</script>
+{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="mb-0 fw-bold"><i class="bi bi-briefcase-fill"></i> Jobs</h2>
+    <small class="text-muted">Configure o que será salvo, onde e quando</small>
+  </div>
+  <a href="/jobs/new" class="btn btn-primary">
+    <i class="bi bi-plus-lg"></i> Novo Job
+  </a>
+</div>
+
+{% if not jobs %}
+  <div class="card text-center py-5">
+    <div class="card-body">
+      <div class="fs-1 mb-2">💼</div>
+      <h5>Nenhum job criado ainda</h5>
+      <p class="text-muted">Configure um <a href="/remotes">remote</a> primeiro.</p>
+      <a href="/jobs/new" class="btn btn-primary mt-2">Criar primeiro job</a>
+    </div>
+  </div>
+{% else %}
+  <form method="post" action="/jobs/run-bulk" id="bulkForm">
+    <!-- Toolbar de ações em massa -->
+    <div class="d-flex gap-2 mb-3 align-items-center">
+      <input type="checkbox" id="selectAll" class="form-check-input mt-0"
+             title="Selecionar todos">
+      <label for="selectAll" class="text-muted small me-2">Selecionar todos</label>
+      <button type="submit" class="btn btn-success btn-sm" id="bulkRunBtn" disabled>
+        <i class="bi bi-play-fill"></i> Rodar selecionados
+      </button>
+    </div>
+
+    <div class="row g-3">
+    {% for job in jobs %}
+      {% set st = statuses[job.name] %}
+      <div class="col-12">
+        <div class="card border-{{ 'success' if st.status == 'ok' else 'danger' if st.status == 'error' else 'secondary' }}">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+
+              <div class="d-flex align-items-start gap-3">
+                <!-- Checkbox de seleção -->
+                <input type="checkbox" name="selected_jobs" value="{{ job.name }}"
+                       class="form-check-input job-check mt-1">
+
+                <div>
+                  <h5 class="fw-bold mb-1">{{ job.name }}</h5>
+                  <div class="d-flex flex-wrap gap-2 small text-muted">
+                    <span><i class="bi bi-folder"></i> {{ job.source }}</span>
+                    <span>→</span>
+                    <span><i class="bi bi-cloud"></i> <code>{{ job.remote }}</code></span>
+                    <span class="badge bg-secondary">{{ job.mode }}</span>
+                    {% if job.schedule %}
+                      <span><i class="bi bi-clock"></i> <code>{{ job.schedule }}</code></span>
+                    {% endif %}
+                  </div>
+                  <div class="mt-1 small text-muted">
+                    Retenção: full {{ job.retention.full_days }}d |
+                    inc {{ job.retention.incremental_days }}d |
+                    diff {{ job.retention.diferencial_days }}d
+                    &nbsp;|&nbsp; Último: <strong>{{ st.time }}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="d-flex gap-2 flex-wrap">
+                <span class="badge align-self-center px-3 py-2 bg-{{
+                  'success' if st.status == 'ok' else
+                  'danger'  if st.status == 'error' else
+                  'warning text-dark' if st.status == 'running' else
+                  'secondary'
+                }}">
+                  {% if st.status == 'running' %}
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                  {% endif %}
+                  {{ st.status }}
+                </span>
+
+                <form method="post" action="/jobs/{{ job.name }}/test">
+                  <button class="btn btn-sm btn-outline-info" title="Dry-run / Test">
+                    <i class="bi bi-play-circle"></i> Test
+                  </button>
+                </form>
+                <form method="post" action="/jobs/{{ job.name }}/run">
+                  <button class="btn btn-sm btn-success">
+                    <i class="bi bi-play-fill"></i> Run
+                  </button>
+                </form>
+                <a href="/jobs/{{ job.name }}/edit" class="btn btn-sm btn-outline-secondary">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <form method="post" action="/jobs/{{ job.name }}/delete"
+                      onsubmit="return confirm('Remover {{ job.name }}?')">
+                  <button class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {% if st.output and st.status in ['ok','error'] %}
+            <pre class="small mb-0 mt-2 p-2 rounded text-{{ 'success' if st.status == 'ok' else 'danger' }}"
+                 style="background:#1e1e1e; max-height:100px; overflow-y:auto">{{ st.output[-1500:] }}</pre>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

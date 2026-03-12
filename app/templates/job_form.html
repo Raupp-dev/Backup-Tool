@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto py-8 px-4">
+
+  <!-- Cabeçalho da página -->
+  <div class="mb-6">
+    <div class="flex items-center gap-2 text-sm text-gray-400 mb-1">
+      <a href="/jobs" class="hover:text-gray-600">Jobs</a>
+      <span>/</span>
+      <span>{{ "Editar" if job else "Novo" }}</span>
+    </div>
+    <h1 class="text-2xl font-bold text-gray-800">
+      {{ "Editar Job" if job else "Novo Job" }}
+    </h1>
+    <p class="text-sm text-gray-500 mt-1">
+      Configure a origem, destino e agendamento do backup.
+    </p>
+  </div>
+
+  <form method="POST" id="jobForm">
+
+    <!-- ── Seção: Identificação ─────────────────────────────────── -->
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm mb-4">
+      <div class="px-5 py-3 border-b border-gray-100">
+        <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Identificação</h2>
+      </div>
+      <div class="px-5 py-4 space-y-4">
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Nome do job</label>
+          <input type="text" name="name" required autocomplete="off"
+                 value="{{ job.name if job else '' }}"
+                 placeholder="ex: backup-www"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                        placeholder-gray-300">
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Origem (source)</label>
+          <input type="text" name="source" required
+                 value="{{ job.source if job else '' }}"
+                 placeholder="/var/www"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
+                        font-mono focus:outline-none focus:ring-2 focus:ring-blue-500
+                        focus:border-transparent placeholder-gray-300">
+          <p class="text-xs text-gray-400 mt-1">Caminho absoluto no servidor</p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Seção: Destino ───────────────────────────────────────── -->
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm mb-4">
+      <div class="px-5 py-3 border-b border-gray-100">
+        <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Destino</h2>
+      </div>
+      <div class="px-5 py-4 space-y-4">
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Remote (rclone)</label>
+          {% if remotes %}
+            <select name="remote" required
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+              <option value="">Selecione um remote…</option>
+              {% for r in remotes %}
+                <option value="{{ r }}" {{ 'selected' if job and job.remote == r }}>{{ r }}</option>
+              {% endfor %}
+            </select>
+            <p class="text-xs text-gray-400 mt-1">Remotes lidos do rclone.conf</p>
+          {% else %}
+            <div class="flex items-center gap-3 border border-yellow-200 bg-yellow-50
+                        rounded-lg px-4 py-3 text-sm text-yellow-700">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+              </svg>
+              <span>Nenhum remote configurado.
+                <a href="/remotes" class="font-medium underline ml-1">Configurar agora →</a>
+              </span>
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            Arquivo de exclusões
+            <span class="font-normal text-gray-400">(opcional)</span>
+          </label>
+          <input type="text" name="excludes_file"
+                 value="{{ job.excludes_file if job else '' }}"
+                 placeholder="/config/excludes/www.txt"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
+                        font-mono focus:outline-none focus:ring-2 focus:ring-blue-500
+                        focus:border-transparent placeholder-gray-300">
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Seção: Estratégia ────────────────────────────────────── -->
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm mb-4">
+      <div class="px-5 py-3 border-b border-gray-100">
+        <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Estratégia</h2>
+      </div>
+      <div class="px-5 py-4 space-y-4">
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Modo</label>
+          <select name="mode" id="modeSelect" required
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            <option value="full"        {{ 'selected' if job and job.mode == 'full' }}>Full</option>
+            <option value="incremental" {{ 'selected' if not job or job.mode == 'incremental' }}>Incremental</option>
+            <option value="diferencial" {{ 'selected' if job and job.mode == 'diferencial' }}>Diferencial</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Retenção</label>
+          <div class="flex items-center gap-3">
+            <input type="number" name="retention_days" id="retentionDays"
+                   min="1" max="3650" required
+                   value="{{ job.retention.days if job else 7 }}"
+                   class="w-28 border border-gray-300 rounded-lg px-3 py-2 text-sm text-center
+                          focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            <span class="text-sm text-gray-500">dias</span>
+          </div>
+          <p class="text-xs text-gray-400 mt-1">
+            Backups mais antigos serão removidos automaticamente.
+          </p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Seção: Agendamento ───────────────────────────────────── -->
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm mb-6">
+      <div class="px-5 py-3 border-b border-gray-100">
+        <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Agendamento</h2>
+      </div>
+      <div class="px-5 py-4 space-y-4">
+
+        <!-- Frequência -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Frequência</label>
+          <select id="freq"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            <option value="daily">Diário</option>
+            <option value="weekly">Semanal</option>
+            <option value="monthly">Mensal</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </div>
+
+        <!-- Hora e Minuto lado a lado -->
+        <div id="rowTime" class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Hora</label>
+            <select id="schedHour"
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+              {% for h in range(24) %}
+                <option value="{{ h }}" {{ 'selected' if h == 2 }}>{{ '%02d' % h }}:00</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Minuto</label>
+            <select id="schedMin"
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+              {% for m in [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] %}
+                <option value="{{ m }}">:{{ '%02d' % m }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- Dia da semana — só semanal -->
+        <div id="rowWeekday" style="display:none;">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Dia da semana</label>
+          <select id="schedWeekday"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            <option value="0">Domingo</option>
+            <option value="1">Segunda-feira</option>
+            <option value="2">Terca-feira</option>
+            <option value="3">Quarta-feira</option>
+            <option value="4">Quinta-feira</option>
+            <option value="5" selected>Sexta-feira</option>
+            <option value="6">Sabado</option>
+          </select>
+        </div>
+
+        <!-- Dia do mês — só mensal -->
+        <div id="rowMonthday" style="display:none;">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Dia do mês</label>
+          <select id="schedMonthday"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            {% for d in range(1, 29) %}
+              <option value="{{ d }}" {{ 'selected' if d == 1 }}>{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Expressão manual — só personalizado -->
+        <div id="rowCustom" style="display:none;">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Expressão cron</label>
+          <input type="text" id="customCronInput" placeholder="ex: 0 2 * * 1-5"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                        placeholder-gray-300">
+          <p class="text-xs text-gray-400 mt-1">
+            Formato: minuto hora dia-mês mês dia-semana
+          </p>
+        </div>
+
+        <!-- Preview da expressão gerada -->
+        <div id="rowPreview" class="flex items-center gap-2 pt-1 border-t border-gray-100">
+          <span class="text-xs text-gray-400">Expressão gerada:</span>
+          <code id="cronPreview"
+                class="text-xs font-mono bg-gray-50 border border-gray-200
+                       rounded-md px-2 py-1 text-blue-600">0 2 * * *</code>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Botões -->
+    <div class="flex items-center gap-3">
+      <button type="submit"
+              class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white
+                     text-sm font-medium px-6 py-2.5 rounded-lg transition-colors shadow-sm">
+        {{ "Salvar alterações" if job else "Criar job" }}
+      </button>
+      <a href="/jobs"
+         class="text-sm text-gray-500 hover:text-gray-700 px-4 py-2.5 rounded-lg
+                hover:bg-gray-100 transition-colors">
+        Cancelar
+      </a>
+    </div>
+
+    <input type="hidden" name="schedule" id="scheduleValue"
+           value="{{ job.schedule if job else '0 2 * * *' }}">
+  </form>
+</div>
+
+<script>
+(function () {
+  function show(id) { document.getElementById(id).style.display = 'block'; }
+  function hide(id) { document.getElementById(id).style.display = 'none'; }
+  function val(id)  { return document.getElementById(id).value; }
+
+  function updateSchedule() {
+    var freq = val('freq');
+    freq === 'custom' ? hide('rowTime')    : show('rowTime');
+    freq === 'weekly' ? show('rowWeekday') : hide('rowWeekday');
+    freq === 'monthly'? show('rowMonthday'): hide('rowMonthday');
+    freq === 'custom' ? show('rowCustom')  : hide('rowCustom');
+    freq === 'custom' ? hide('rowPreview') : show('rowPreview');
+    buildCron();
+  }
+
+  function buildCron() {
+    var freq = val('freq');
+    var h  = val('schedHour'), m = val('schedMin');
+    var wd = val('schedWeekday'), md = val('schedMonthday');
+    var cron = '';
+    if (freq === 'daily')   cron = m + ' ' + h + ' * * *';
+    if (freq === 'weekly')  cron = m + ' ' + h + ' * * ' + wd;
+    if (freq === 'monthly') cron = m + ' ' + h + ' ' + md + ' * *';
+    if (freq === 'custom')  cron = document.getElementById('customCronInput').value.trim();
+    document.getElementById('cronPreview').textContent = cron || '—';
+    document.getElementById('scheduleValue').value     = cron;
+  }
+
+  var defaults = { full: 30, incremental: 7, diferencial: 14 };
+
+  function updateRetencao() {
+    var input = document.getElementById('retentionDays');
+    var mode  = val('modeSelect');
+    var prev  = input.dataset.prevMode;
+    if (!prev || input.value == defaults[prev]) {
+      input.value = defaults[mode];
+    }
+    input.dataset.prevMode = mode;
+  }
+
+  function prefillFromCron(cron) {
+    if (!cron) return;
+    var parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) {
+      document.getElementById('freq').value = 'custom';
+      document.getElementById('customCronInput').value = cron;
+      return;
+    }
+    var min = parts[0], hour = parts[1], dom = parts[2], dow = parts[4];
+    document.getElementById('schedMin').value  = min  !== '*' ? min  : '0';
+    document.getElementById('schedHour').value = hour !== '*' ? hour : '2';
+    if (dom !== '*') {
+      document.getElementById('freq').value = 'monthly';
+      document.getElementById('schedMonthday').value = dom;
+    } else if (dow !== '*') {
+      document.getElementById('freq').value = 'weekly';
+      document.getElementById('schedWeekday').value = dow;
+    } else {
+      document.getElementById('freq').value = 'daily';
+    }
+  }
+
+  // Init
+  var existingCron = "{{ job.schedule if job else '' }}";
+  var currentMode  = "{{ job.mode if job else 'incremental' }}";
+  document.getElementById('retentionDays').dataset.prevMode = currentMode;
+
+  prefillFromCron(existingCron);
+  updateSchedule();
+  updateRetencao();
+
+  document.getElementById('freq').addEventListener('change', updateSchedule);
+  document.getElementById('schedHour').addEventListener('change', buildCron);
+  document.getElementById('schedMin').addEventListener('change', buildCron);
+  document.getElementById('schedWeekday').addEventListener('change', buildCron);
+  document.getElementById('schedMonthday').addEventListener('change', buildCron);
+  document.getElementById('customCronInput').addEventListener('input', buildCron);
+  document.getElementById('modeSelect').addEventListener('change', updateRetencao);
+}());
+</script>
+{% endblock %}

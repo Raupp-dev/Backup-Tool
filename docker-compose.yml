@@ -1,0 +1,38 @@
+services:
+  app:
+    build: ./app
+    container_name: backup-vps-app
+    restart: unless-stopped
+    volumes:
+      - config:/config
+      - logs:/var/log
+      - ./backup:/backup:ro
+    environment:
+      - CONFIG_PATH=/config/config.yaml
+      - ENV_PATH=/config/.env
+      - LOG_FILE=/var/log/backup-vps.log
+    expose:
+      - "5000"
+    networks:
+      - backup-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: backup-vps-nginx
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:z
+    depends_on:
+      - app
+    networks:
+      - backup-net
+
+volumes:
+  config:
+  logs:
+
+networks:
+  backup-net:
+    driver: bridge

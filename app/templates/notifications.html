@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-lg-6">
+  <h2><i class="bi bi-bell-fill"></i> Notificações</h2>
+  <p class="text-muted">
+    Receba alertas quando um backup iniciar, concluir ou falhar.
+    Configurações salvas em <code>/config/.env</code>
+  </p>
+
+  <form method="post">
+
+    <div class="card mb-3">
+      <div class="card-header fw-bold">
+        <i class="bi bi-telegram"></i> Telegram
+        <span class="badge bg-secondary ms-2 fw-normal small">Bot API</span>
+      </div>
+      <div class="card-body">
+        <div class="mb-3">
+          <label class="form-label">Bot Token
+            <a href="https://t.me/BotFather" target="_blank" class="ms-2 small">
+              <i class="bi bi-box-arrow-up-right"></i> Criar bot
+            </a>
+          </label>
+          <input name="TELEGRAM_TOKEN" class="form-control font-monospace"
+                 placeholder="123456789:ABCDefGhIJKlmNoPQRstuVWxyZ"
+                 value="{{ env.get('TELEGRAM_TOKEN', '') }}">
+        </div>
+        <div class="mb-0">
+          <label class="form-label">Chat ID
+            <a href="https://t.me/userinfobot" target="_blank" class="ms-2 small">
+              <i class="bi bi-box-arrow-up-right"></i> Descobrir ID
+            </a>
+          </label>
+          <input name="TELEGRAM_CHAT" class="form-control font-monospace"
+                 placeholder="-100123456789"
+                 value="{{ env.get('TELEGRAM_CHAT', '') }}">
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header fw-bold">
+        <i class="bi bi-discord"></i> Discord
+        <span class="badge bg-secondary ms-2 fw-normal small">Webhook</span>
+      </div>
+      <div class="card-body">
+        <div class="mb-0">
+          <label class="form-label">Webhook URL
+            <a href="https://support.discord.com/hc/en-us/articles/228383668"
+               target="_blank" class="ms-2 small">
+              <i class="bi bi-box-arrow-up-right"></i> Como criar
+            </a>
+          </label>
+          <input name="DISCORD_WEBHOOK" class="form-control font-monospace"
+                 placeholder="https://discord.com/api/webhooks/..."
+                 value="{{ env.get('DISCORD_WEBHOOK', '') }}">
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-save"></i> Salvar
+    </button>
+    {% if env.get('TELEGRAM_TOKEN') or env.get('DISCORD_WEBHOOK') %}
+      <span class="text-success ms-3">
+        <i class="bi bi-check-circle-fill"></i> Notificações ativas
+      </span>
+    {% endif %}
+  </form>
+</div>
+</div>
+{% endblock %}

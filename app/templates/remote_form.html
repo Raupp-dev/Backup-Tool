@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-lg-7">
+  <h2>
+    <i class="bi bi-cloud-plus"></i>
+    {{ 'Editar Remote: ' + editing if editing else 'Novo Remote' }}
+  </h2>
+
+  <form method="post" id="remoteForm" class="mt-3">
+    <div class="mb-3">
+      <label class="form-label fw-bold">Nome do Remote</label>
+      <input name="remote_name" class="form-control font-monospace"
+             placeholder="ex: meu-s3, nas-local"
+             value="{{ editing if editing else '' }}"
+             {{ 'readonly' if editing else '' }} required>
+      {% if editing %}
+        <small class="text-muted">
+          ⚠️ Renomear recria o remote. Jobs usando
+          <code>{{ editing }}:</code> precisarão ser atualizados.
+        </small>
+      {% endif %}
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label fw-bold">Tipo de Provider</label>
+      <select name="provider_type" id="providerType" class="form-select" onchange="showFields()">
+        <optgroup label="☁️ S3-Compatible">
+          <option value="aws_s3"        {{ 'selected' if current.get('type')=='s3' and current.get('provider','').lower()=='aws' }}>Amazon S3 (AWS)</option>
+          <option value="cloudflare_r2" {{ 'selected' if current.get('provider','').lower()=='cloudflare' }}>Cloudflare R2</option>
+          <option value="wasabi"        {{ 'selected' if current.get('provider','').lower()=='wasabi' }}>Wasabi</option>
+          <option value="digitalocean"  {{ 'selected' if current.get('provider','').lower()=='digitalocean' }}>DigitalOcean Spaces</option>
+          <option value="minio"         {{ 'selected' if current.get('provider','').lower()=='minio' }}>MinIO (self-hosted)</option>
+        </optgroup>
+        <optgroup label="📦 Object Storage">
+          <option value="backblaze_b2"  {{ 'selected' if current.get('type')=='b2' }}>Backblaze B2</option>
+          <option value="google_gcs"    {{ 'selected' if current.get('type')=='google cloud storage' }}>Google Cloud Storage</option>
+        </optgroup>
+        <optgroup label="🏠 Rede Local / LAN">
+          <option value="sftp" {{ 'selected' if current.get('type')=='sftp' }}>SFTP / SSH</option>
+          <option value="smb"  {{ 'selected' if current.get('type')=='smb' }}>SMB / CIFS</option>
+          <option value="ftp"  {{ 'selected' if current.get('type')=='ftp' }}>FTP</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <!-- ── S3 Fields ─────────────────────────────────────────────────── -->
+    <div id="fields_s3" class="provider-fields">
+      <div class="mb-3">
+        <label class="form-label">Access Key ID</label>
+        <input name="access_key" class="form-control font-monospace"
+               value="{{ current.get('access_key_id', '') }}"
+               placeholder="AKIAIOSFODNN7EXAMPLE">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Secret Access Key</label>
+        <input name="secret_key" type="password" class="form-control font-monospace"
+               value="{{ current.get('secret_access_key', '') }}"
+               placeholder="{{ '••••••••' if editing and current.get('secret_access_key') else '' }}">
+      </div>
+      <div class="mb-3" id="regionField">
+        <label class="form-label">Region</label>
+        <select name="region" class="form-select">
+          {% for reg in ['us-east-1','us-west-2','eu-west-1','sa-east-1','ap-southeast-1'] %}
+            <option value="{{ reg }}" {{ 'selected' if current.get('region','us-east-1')==reg }}>
+              {{ reg }}{% if reg == 'sa-east-1' %} 🇧🇷{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3 d-none" id="accountIdField">
+        <label class="form-label">Account ID</label>
+        <input name="account_id" class="form-control font-monospace"
+               value="{{ current.get('account_id', '') }}">
+      </div>
+      <div class="mb-3 d-none" id="endpointField">
+        <label class="form-label">Endpoint URL</label>
+        <input name="endpoint" class="form-control font-monospace"
+               value="{{ current.get('endpoint', '') }}"
+               placeholder="http://192.168.1.10:9000">
+      </div>
+    </div>
+
+    <!-- ── B2 Fields ─────────────────────────────────────────────────── -->
+    <div id="fields_b2" class="provider-fields d-none">
+      <div class="mb-3">
+        <label class="form-label">Application Key ID</label>
+        <input name="account_id" class="form-control font-monospace"
+               value="{{ current.get('account', '') }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Application Key</label>
+        <input name="secret_key" type="password" class="form-control font-monospace"
+               value="{{ current.get('key', '') }}">
+      </div>
+    </div>
+
+    <!-- ── GCS Fields ────────────────────────────────────────────────── -->
+    <div id="fields_gcs" class="provider-fields d-none">
+      <div class="mb-3">
+        <label class="form-label">Project Number</label>
+        <input name="project_number" class="form-control font-monospace"
+               value="{{ current.get('project_number', '') }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Service Account JSON</label>
+        <input name="service_account_file" class="form-control font-monospace"
+               value="{{ current.get('service_account_file', '') }}"
+               placeholder="/config/gcs-key.json">
+      </div>
+    </div>
+
+    <!-- ── Network Fields ───────────────────────────────────────────── -->
+    <div id="fields_network" class="provider-fields d-none">
+      <div class="row g-3 mb-3">
+        <div class="col-8">
+          <label class="form-label">Host / IP</label>
+          <input name="host" class="form-control font-monospace"
+                 value="{{ current.get('host', '') }}"
+                 placeholder="192.168.1.100">
+        </div>
+        <div class="col-4">
+          <label class="form-label">Porta</label>
+          <input name="port" class="form-control font-monospace"
+                 value="{{ current.get('port', '') }}"
+                 id="networkPort" placeholder="22">
+        </div>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <label class="form-label">Usuário</label>
+          <input name="user" class="form-control"
+                 value="{{ current.get('user', '') }}">
+        </div>
+        <div class="col-6">
+          <label class="form-label">Senha</label>
+          <input name="password" type="password" class="form-control"
+                 placeholder="{{ '••••••••' if editing and current.get('pass') else '' }}">
+          {% if editing and current.get('pass') %}
+            <small class="text-muted">Deixe vazio para manter a senha atual</small>
+          {% endif %}
+        </div>
+      </div>
+      <div class="mb-3 d-none" id="smbDomainField">
+        <label class="form-label">Domínio (SMB)</label>
+        <input name="domain" class="form-control"
+               value="{{ current.get('domain', 'WORKGROUP') }}">
+      </div>
+      <div class="mb-3" id="sshKeyField">
+        <label class="form-label">Chave SSH privada (opcional)</label>
+        <input name="key_file" class="form-control font-monospace"
+               value="{{ current.get('key_file', '') }}"
+               placeholder="/config/id_rsa">
+      </div>
+    </div>
+
+    <!-- ── Resultado do teste inline ────────────────────────────────── -->
+    <div id="testResult" class="alert d-none mb-3"></div>
+
+    <!-- ── Botões ────────────────────────────────────────────────────── -->
+    <div class="d-flex gap-2 flex-wrap mt-3">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-save"></i> {{ 'Atualizar' if editing else 'Salvar Remote' }}
+      </button>
+      <button type="button" class="btn btn-outline-info" onclick="testPreview()">
+        <i class="bi bi-wifi"></i> Testar antes de salvar
+      </button>
+      <a href="/remotes" class="btn btn-outline-secondary">Cancelar</a>
+    </div>
+  </form>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const S3  = ["aws_s3","cloudflare_r2","wasabi","digitalocean","minio"];
+const B2  = ["backblaze_b2"];
+const GCS = ["google_gcs"];
+const NET = ["sftp","smb","ftp"];
+
+function showFields() {
+  const type = document.getElementById("providerType").value;
+  document.querySelectorAll(".provider-fields").forEach(el => el.classList.add("d-none"));
+
+  if (S3.includes(type)) {
+    document.getElementById("fields_s3").classList.remove("d-none");
+    document.getElementById("accountIdField").classList.toggle("d-none", type !== "cloudflare_r2");
+    document.getElementById("endpointField").classList.toggle("d-none",  type !== "minio");
+    document.getElementById("regionField").classList.toggle("d-none",    ["cloudflare_r2","minio"].includes(type));
+  } else if (B2.includes(type)) {
+    document.getElementById("fields_b2").classList.remove("d-none");
+  } else if (GCS.includes(type)) {
+    document.getElementById("fields_gcs").classList.remove("d-none");
+  } else if (NET.includes(type)) {
+    document.getElementById("fields_network").classList.remove("d-none");
+    document.getElementById("smbDomainField").classList.toggle("d-none", type !== "smb");
+    document.getElementById("sshKeyField").classList.toggle("d-none",    type !== "sftp");
+    const ports = {"sftp":"22","smb":"445","ftp":"21"};
+    document.getElementById("networkPort").placeholder = ports[type] || "22";
+  }
+}
+
+function testPreview() {
+  const btn = document.querySelector('button[onclick="testPreview()"]');
+  const box = document.getElementById("testResult");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Testando…';
+  box.className = "alert alert-info";
+  box.textContent = "Conectando…";
+  box.classList.remove("d-none");
+
+  const data = new FormData(document.getElementById("remoteForm"));
+
+  fetch("/remotes/test-preview", { method: "POST", body: data })
+    .then(r => r.json())
+    .then(d => {
+      box.className = `alert alert-${d.ok ? 'success' : 'danger'}`;
+      box.innerHTML = d.ok
+        ? `<i class="bi bi-check-circle-fill"></i> <strong>Conexão OK!</strong> ${d.output}`
+        : `<i class="bi bi-x-circle-fill"></i> <strong>Falhou:</strong> ${d.output}`;
+    })
+    .catch(e => {
+      box.className = "alert alert-danger";
+      box.textContent = "Erro na requisição: " + e;
+    })
+    .finally(() => {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-wifi"></i> Testar antes de salvar';
+    });
+}
+
+showFields();
+</script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2><i class="bi bi-terminal-fill"></i> Logs</h2>
+  <div class="d-flex gap-2">
+    <a href="/logs" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-clockwise"></i> Atualizar
+    </a>
+    <a href="/export/log" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-download"></i> Baixar
+    </a>
+  </div>
+</div>
+
+{% if not lines %}
+  <div class="alert alert-info">
+    Nenhum log ainda. Execute um <a href="/jobs">job</a> ou
+    <a href="/remotes">teste um remote</a> para gerar logs.
+  </div>
+{% else %}
+<div id="logBox" class="p-3 rounded"
+     style="background:#1e1e1e; height:72vh; overflow-y:auto; font-family:monospace; font-size:0.82em; line-height:1.6">
+  {% for line in lines %}
+    {% if 'ERROR' in line or 'FALHOU' in line or 'error' in line %}
+      <div style="color:#f47067">{{ line.rstrip() }}</div>
+    {% elif 'OK' in line or 'sucesso' in line or 'concluído' in line %}
+      <div style="color:#4ec9b0">{{ line.rstrip() }}</div>
+    {% elif '[GUI]' in line %}
+      <div style="color:#9cdcfe">{{ line.rstrip() }}</div>
+    {% elif 'INFO' in line %}
+      <div style="color:#dcdcaa">{{ line.rstrip() }}</div>
+    {% elif 'WARN' in line %}
+      <div style="color:#ce9178">{{ line.rstrip() }}</div>
+    {% else %}
+      <div style="color:#888">{{ line.rstrip() }}</div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const box = document.getElementById("logBox");
+  if (box) box.scrollTop = box.scrollHeight;
+  
+  // Auto-refresh a cada 10s
+  setTimeout(() => location.reload(), 10000);
+</script>
+{% endblock %}

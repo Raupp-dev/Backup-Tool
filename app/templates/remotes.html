@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="mb-0 fw-bold"><i class="bi bi-cloud-fill"></i> Remotes</h2>
+    <small class="text-muted">Destinos de backup configurados</small>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-info" onclick="testAll()">
+      <i class="bi bi-wifi"></i> Testar Todos
+    </button>
+    <a href="/remotes/new" class="btn btn-primary">
+      <i class="bi bi-plus-lg"></i> Novo Remote
+    </a>
+  </div>
+</div>
+
+{% if not remotes %}
+  <div class="card text-center py-5">
+    <div class="card-body">
+      <div class="fs-1 mb-2">☁️</div>
+      <h5>Nenhum remote configurado</h5>
+      <p class="text-muted">Configure o destino antes de criar jobs de backup.</p>
+      <a href="/remotes/new" class="btn btn-primary">Configurar agora</a>
+    </div>
+  </div>
+{% else %}
+  <div class="list-group" id="remoteList">
+  {% for r in remotes %}
+    <div class="list-group-item d-flex justify-content-between align-items-center"
+         id="remote-{{ r }}">
+      <div class="d-flex align-items-center gap-3">
+        <span class="badge bg-secondary status-badge" id="badge-{{ r }}">—</span>
+        <div>
+          <code class="fs-6">{{ r }}:</code>
+          <div class="small text-muted" id="output-{{ r }}"></div>
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-info"
+                onclick="testOne('{{ r }}')">
+          <i class="bi bi-wifi"></i> Testar
+        </button>
+        <a href="/remotes/{{ r }}/edit" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-pencil"></i> Editar
+        </a>
+        <form method="post" action="/remotes/{{ r }}/delete"
+              onsubmit="return confirm('Remover {{ r }}?')">
+          <button class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setBadge(name, ok, output) {
+  const badge = document.getElementById(`badge-${name}`);
+  const out   = document.getElementById(`output-${name}`);
+  badge.className = `badge status-badge bg-${ok ? 'success' : 'danger'}`;
+  badge.textContent = ok ? '✓ OK' : '✗ Erro';
+  if (out) out.textContent = ok ? '' : output?.slice(0, 120) || '';
+}
+
+function testOne(name) {
+  const badge = document.getElementById(`badge-${name}`);
+  badge.className = 'badge bg-warning text-dark status-badge';
+  badge.textContent = '⏳ Testando…';
+  fetch(`/remotes/${name}/test`)
+    .then(r => r.json())
+    .then(d => setBadge(name, d.ok, d.output));
+}
+
+function testAll() {
+  // Marca todos como "testando"
+  document.querySelectorAll('.status-badge').forEach(b => {
+    b.className = 'badge bg-warning text-dark status-badge';
+    b.textContent = '⏳ Testando…';
+  });
+  fetch('/remotes/test-all')
+    .then(r => r.json())
+    .then(data => {
+      Object.entries(data).forEach(([name, d]) => setBadge(name, d.ok, d.output));
+    });
+}
+</script>
+{% endblock %}
